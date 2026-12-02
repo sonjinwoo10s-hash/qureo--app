@@ -1,8 +1,16 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColor
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -74,9 +82,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -126,7 +138,6 @@ fun UserDashboardScreen(
     onStartSolver: () -> Unit,
     onStopSolver: () -> Unit,
     onClearLogs: () -> Unit,
-    onOpenAdmin: () -> Unit,
 ) {
     val accent = MaterialTheme.colorScheme.primary
 
@@ -135,7 +146,6 @@ fun UserDashboardScreen(
             MaintenanceOverlayScreen(
                 bannerText = uiState.appConfig.bannerText,
                 accentColor = accent,
-                onOpenAdmin = onOpenAdmin,
             )
         } else {
             Column(
@@ -148,7 +158,6 @@ fun UserDashboardScreen(
                 UserTopBar(
                     accentColor = accent,
                     realtimeConnected = uiState.realtimeConnected,
-                    onOpenAdmin = onOpenAdmin,
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 680.dp)
@@ -236,7 +245,14 @@ fun UserDashboardScreen(
                             .widthIn(max = 680.dp),
                     )
                 } else {
-                    Spacer(modifier = Modifier.navigationBarsPadding())
+                    DeveloperCreditFooter(
+                        accentColor = accent,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 680.dp)
+                            .navigationBarsPadding()
+                            .padding(vertical = 12.dp),
+                    )
                 }
             }
         }
@@ -247,13 +263,12 @@ fun UserDashboardScreen(
 private fun UserTopBar(
     accentColor: Color,
     realtimeConnected: Boolean,
-    onOpenAdmin: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.Start,
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -320,26 +335,6 @@ private fun UserTopBar(
                         style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary),
                     )
                 }
-            }
-        }
-
-        // Subtle Developer Command Center Shortcut (/admin)
-        Surface(
-            modifier = Modifier
-                .size(48.dp)
-                .testTag("open_admin_button"),
-            shape = RoundedCornerShape(14.dp),
-            color = ObsidianSurfaceElevated.copy(alpha = 0.7f),
-            border = BorderStroke(1.dp, ObsidianBorder),
-            onClick = onOpenAdmin,
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Rounded.Terminal,
-                    contentDescription = stringResource(R.string.cd_admin_panel),
-                    tint = TextSecondary,
-                    modifier = Modifier.size(20.dp),
-                )
             }
         }
     }
@@ -1161,6 +1156,166 @@ private fun BottomGlowingProgressBar(
                     )
                 }
             }
+
+            DeveloperCreditFooter(
+                accentColor = accentColor,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun DeveloperCreditFooter(
+    accentColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    val neonCyan = Color(0xFF00E5FF)
+    val electricPurple = Color(0xFFA855F7)
+    val hotPink = Color(0xFFFF2E93)
+    val emeraldGreen = Color(0xFF10B981)
+    val neonPalette = listOf(neonCyan, electricPurple, hotPink, emeraldGreen, neonCyan)
+
+    val infiniteTransition = rememberInfiniteTransition(label = "mazen_neon_transition")
+
+    val gradientShift by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 700f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3800, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "neon_gradient_shift",
+    )
+
+    val glowPulse by infiniteTransition.animateFloat(
+        initialValue = 0.50f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1600, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "neon_glow_pulse",
+    )
+
+    val activeGlowColor by infiniteTransition.animateColor(
+        initialValue = neonCyan,
+        targetValue = neonCyan,
+        animationSpec = infiniteRepeatable(
+            animation = keyframes {
+                durationMillis = 4800
+                neonCyan at 0
+                electricPurple at 1200
+                hotPink at 2400
+                emeraldGreen at 3600
+                neonCyan at 4800
+            },
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "neon_active_glow_color",
+    )
+
+    val flowingGradient = Brush.linearGradient(
+        colors = neonPalette,
+        start = Offset(gradientShift, 0f),
+        end = Offset(gradientShift + 360f, 90f),
+        tileMode = TileMode.Mirror,
+    )
+
+    val borderGradient = Brush.linearGradient(
+        colors = neonPalette.map { it.copy(alpha = 0.45f + 0.45f * glowPulse) },
+        start = Offset(gradientShift * 0.8f, 0f),
+        end = Offset(gradientShift * 0.8f + 320f, 60f),
+        tileMode = TileMode.Mirror,
+    )
+
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Box(
+            modifier = modifier.testTag("developer_credit_footer"),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .drawBehind {
+                        // Soft pulsing ambient neon halo behind the badge
+                        val haloRadius = size.width * 0.65f
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    activeGlowColor.copy(alpha = 0.30f * glowPulse),
+                                    accentColor.copy(alpha = 0.12f * glowPulse),
+                                    Color.Transparent,
+                                ),
+                                center = center,
+                                radius = haloRadius.coerceAtLeast(1f),
+                            ),
+                            radius = haloRadius,
+                            center = center,
+                        )
+                    }
+                    .shadow(
+                        elevation = (10f + 8f * glowPulse).dp,
+                        shape = RoundedCornerShape(99.dp),
+                        ambientColor = activeGlowColor,
+                        spotColor = activeGlowColor,
+                    )
+                    .clip(RoundedCornerShape(99.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                ObsidianSurfaceElevated.copy(alpha = 0.92f),
+                                ObsidianBg.copy(alpha = 0.96f),
+                            )
+                        )
+                    )
+                    .border(
+                        width = 1.25.dp,
+                        brush = borderGradient,
+                        shape = RoundedCornerShape(99.dp),
+                    )
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        tint = activeGlowColor.copy(alpha = 0.75f + 0.25f * glowPulse),
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.developer_credit),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 1.1.sp,
+                            brush = flowingGradient,
+                            shadow = Shadow(
+                                color = activeGlowColor.copy(alpha = 0.75f * glowPulse),
+                                offset = Offset.Zero,
+                                blurRadius = 14f + 8f * glowPulse,
+                            ),
+                        ),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .shadow(
+                                elevation = (6f * glowPulse).dp,
+                                shape = CircleShape,
+                                ambientColor = activeGlowColor,
+                                spotColor = activeGlowColor,
+                            )
+                            .clip(CircleShape)
+                            .background(activeGlowColor)
+                    )
+                }
+            }
         }
     }
 }
@@ -1169,7 +1324,6 @@ private fun BottomGlowingProgressBar(
 private fun MaintenanceOverlayScreen(
     bannerText: String,
     accentColor: Color,
-    onOpenAdmin: () -> Unit,
 ) {
     Box(
         modifier = Modifier
@@ -1178,27 +1332,6 @@ private fun MaintenanceOverlayScreen(
             .navigationBarsPadding()
             .padding(24.dp),
     ) {
-        // Subtle Admin escape icon so developer can always toggle maintenance off
-        Surface(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .size(48.dp)
-                .testTag("maintenance_admin_button"),
-            shape = RoundedCornerShape(14.dp),
-            color = ObsidianSurfaceElevated.copy(alpha = 0.7f),
-            border = BorderStroke(1.dp, ObsidianBorder),
-            onClick = onOpenAdmin,
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Rounded.Terminal,
-                    contentDescription = stringResource(R.string.cd_admin_panel),
-                    tint = TextSecondary,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        }
-
         Elevated3DCard(
             glowColor = AmberWarning,
             modifier = Modifier
@@ -1262,5 +1395,12 @@ private fun MaintenanceOverlayScreen(
                 }
             }
         }
+
+        DeveloperCreditFooter(
+            accentColor = accentColor,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth(),
+        )
     }
 }

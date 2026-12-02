@@ -8,14 +8,7 @@
     <string name="stop_solving">إيقاف الحل</string>
     <string name="maintenance_title">المنصة تحت الصيانة حالياً</string>
     <string name="maintenance_subtitle">نعمل على تحسين الخدمة وتحديث الخوادم. يرجى المحاولة مرة أخرى بعد قليل.</string>
-    <string name="admin_title">مركز تحكم المطور</string>
-    <string name="cd_admin_panel">فتح مركز تحكم المطور</string>
-    <string name="cd_back">العودة</string>
+    <string name="developer_credit">Created by Mazen</string>
     <string name="cd_copy">نسخ</string>
-    <string name="cd_delete">حذف</string>
-    <string name="cd_edit">تعديل</string>
-    <string name="cd_reset_device">فك ارتباط الجهاز</string>
-    <string name="cd_refresh">تحديث</string>
     <string name="cd_logout">تبديل كود التفعيل</string>
-    <string name="cd_generate_code">توليد كود عشوائي</string>
 </resources>

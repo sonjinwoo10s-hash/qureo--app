@@ -24,15 +24,6 @@ val CrimsonDanger = Color(0xFFF43F5E)
 val VioletAccent = Color(0xFF8B5CF6)
 val ElectricBlue = Color(0xFF3B82F6)
 
-val PresetThemeColors = listOf(
-    "#00E5FF" to "سماوي نيون",
-    "#8B5CF6" to "بنفسجي سايبر",
-    "#10B981" to "زمردي",
-    "#3B82F6" to "أزرق كهربائي",
-    "#F43F5E" to "وردي ياقوتي",
-    "#F59E0B" to "عنبر ذهبي",
-)
-
 fun parseHexColor(hex: String?, fallback: Color = DefaultCyanAccent): Color {
     if (hex.isNullOrBlank()) return fallback
     val cleaned = hex.trim().removePrefix("#")

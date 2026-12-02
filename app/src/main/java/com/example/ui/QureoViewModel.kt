@@ -5,7 +5,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.AccessCodeRecord
 import com.example.data.AppConfig
-import com.example.data.AppScreen
 import com.example.data.CodeVerificationResult
 import com.example.data.CourseTarget
 import com.example.data.LocalPrefsRepository
@@ -25,14 +24,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.security.SecureRandom
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 
 data class QureoUiState(
-    val currentScreen: AppScreen = AppScreen.USER,
     val appConfig: AppConfig = AppConfig(),
     val isConfigLoading: Boolean = true,
     val realtimeConnected: Boolean = false,
@@ -49,13 +46,6 @@ data class QureoUiState(
     val selectedCourse: CourseTarget = CourseTarget.ALL,
     val solverProgress: SolverProgress = SolverProgress(),
     val solverLogs: List<LogEntry> = emptyList(),
-
-    // Admin State
-    val adminCodes: List<AccessCodeRecord> = emptyList(),
-    val isAdminLoading: Boolean = false,
-    val adminMessage: String? = null,
-    val adminError: String? = null,
-    val systemLogs: List<LogEntry> = emptyList(),
 )
 
 class QureoViewModel(application: Application) : AndroidViewModel(application) {
@@ -68,7 +58,6 @@ class QureoViewModel(application: Application) : AndroidViewModel(application) {
 
     private val logIdCounter = AtomicLong(1L)
     private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.US)
-    private val secureRandom = SecureRandom()
 
     private var solverJob: Job? = null
     private var timerJob: Job? = null
@@ -92,17 +81,14 @@ class QureoViewModel(application: Application) : AndroidViewModel(application) {
                     useProxyRouting = useProxy,
                 )
             }
-            addSystemLog("تم تهيئة معرف الجهاز: ${deviceId.take(8)}...", LogLevel.INFO)
 
             // Fetch initial remote config
             supabase.fetchAppConfig()
                 .onSuccess { cfg ->
                     _uiState.update { it.copy(appConfig = cfg, isConfigLoading = false) }
-                    addSystemLog("تمت مزامنة إعدادات app_config من Supabase", LogLevel.SUCCESS)
                 }
-                .onFailure { err ->
+                .onFailure {
                     _uiState.update { it.copy(isConfigLoading = false) }
-                    addSystemLog("تعذر جلب الإعدادات الأولية: ${err.localizedMessage}", LogLevel.WARN)
                 }
 
             // Start Realtime WebSocket listener
@@ -117,9 +103,6 @@ class QureoViewModel(application: Application) : AndroidViewModel(application) {
                     _uiState.update { it.copy(appConfig = newCfg) }
                 },
                 onAccessCodesChanged = {
-                    if (_uiState.value.currentScreen == AppScreen.ADMIN) {
-                        refreshAdminCodes(silent = true)
-                    }
                     _uiState.value.activeSession?.let { current ->
                         viewModelScope.launch {
                             supabase.refreshCodeRecord(current.code).onSuccess { refreshed ->
@@ -130,7 +113,7 @@ class QureoViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     }
                 },
-                onLog = { msg, level -> addSystemLog(msg, level) },
+                onLog = { _, _ -> },
             )
 
             // Fallback polling every 12 seconds so app_config always syncs even if Realtime publication is off
@@ -141,7 +124,6 @@ class QureoViewModel(application: Application) : AndroidViewModel(application) {
                     supabase.fetchAppConfig().onSuccess { cfg ->
                         if (cfg != _uiState.value.appConfig) {
                             _uiState.update { it.copy(appConfig = cfg) }
-                            addSystemLog("تم تحديث إعدادات المنصة عن بُعد", LogLevel.INFO)
                         }
                     }
                 }
@@ -152,19 +134,6 @@ class QureoViewModel(application: Application) : AndroidViewModel(application) {
                 activateCode(savedCode, silentOnFailure = true)
             }
         }
-    }
-
-    // =========================================================================
-    // NAVIGATION
-    // =========================================================================
-
-    fun openAdminPanel() {
-        _uiState.update { it.copy(currentScreen = AppScreen.ADMIN, adminError = null, adminMessage = null) }
-        refreshAdminCodes()
-    }
-
-    fun closeAdminPanel() {
-        _uiState.update { it.copy(currentScreen = AppScreen.USER) }
     }
 
     // =========================================================================
@@ -197,7 +166,6 @@ class QureoViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                     addSolverLog("تم تفعيل الكود ${res.record.code} بنجاح — الجلسة جاهزة للبدء", LogLevel.SUCCESS)
-                    addSystemLog("تفعيل ناجح للكود ${res.record.code} على الجهاز ${deviceId.take(8)}", LogLevel.SUCCESS)
                 }
 
                 is CodeVerificationResult.Failure -> {
@@ -211,7 +179,6 @@ class QureoViewModel(application: Application) : AndroidViewModel(application) {
                             activationError = if (silentOnFailure) null else res.message,
                         )
                     }
-                    addSystemLog("رفض تفعيل الكود $trimmed: ${res.message}", LogLevel.WARN)
                 }
             }
         }
@@ -414,202 +381,6 @@ class QureoViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // =========================================================================
-    // ADMIN COMMAND CENTER
-    // =========================================================================
-
-    fun generateRandomCode(): String {
-        val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-        val suffix = (1..6).map { alphabet[secureRandom.nextInt(alphabet.length)] }.joinToString("")
-        return "QUR-$suffix"
-    }
-
-    fun clearAdminFeedback() {
-        _uiState.update { it.copy(adminMessage = null, adminError = null) }
-    }
-
-    fun refreshAdminCodes(silent: Boolean = false) {
-        viewModelScope.launch {
-            if (!silent) _uiState.update { it.copy(isAdminLoading = true, adminError = null) }
-            supabase.fetchAllCodes()
-                .onSuccess { list ->
-                    _uiState.update { it.copy(adminCodes = list, isAdminLoading = false) }
-                    if (!silent) addSystemLog("تم تحديث قائمة الأكواد (${list.size} كود)", LogLevel.INFO)
-                }
-                .onFailure { err ->
-                    _uiState.update {
-                        it.copy(
-                            isAdminLoading = false,
-                            adminError = err.localizedMessage ?: "تعذر تحميل الأكواد",
-                        )
-                    }
-                    addSystemLog("فشل تحميل الأكواد: ${err.localizedMessage}", LogLevel.ERROR)
-                }
-        }
-    }
-
-    fun createAccessCode(
-        code: String,
-        studentId: String,
-        studentPassword: String,
-        maxUses: Int,
-        onSuccess: () -> Unit = {},
-    ) {
-        if (code.isBlank() || studentId.isBlank() || studentPassword.isBlank()) {
-            _uiState.update { it.copy(adminError = "يرجى تعبئة الكود ومعرف الطالب وكلمة المرور") }
-            return
-        }
-        viewModelScope.launch {
-            _uiState.update { it.copy(isAdminLoading = true, adminError = null, adminMessage = null) }
-            supabase.createAccessCode(code, studentId, studentPassword, maxUses)
-                .onSuccess { created ->
-                    _uiState.update {
-                        it.copy(
-                            isAdminLoading = false,
-                            adminCodes = listOf(created) + it.adminCodes.filterNot { c -> c.id == created.id },
-                            adminMessage = "تم إنشاء الكود ${created.code} بنجاح",
-                        )
-                    }
-                    addSystemLog("إنشاء كود جديد: ${created.code} (الحد: ${created.maxUses})", LogLevel.SUCCESS)
-                    onSuccess()
-                }
-                .onFailure { err ->
-                    _uiState.update {
-                        it.copy(
-                            isAdminLoading = false,
-                            adminError = err.localizedMessage ?: "فشل إنشاء الكود",
-                        )
-                    }
-                    addSystemLog("فشل إنشاء كود: ${err.localizedMessage}", LogLevel.ERROR)
-                }
-        }
-    }
-
-    fun updateAccessCodeStudent(
-        id: String,
-        studentId: String,
-        studentPassword: String,
-        maxUses: Int,
-        usedCount: Int,
-    ) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isAdminLoading = true, adminError = null, adminMessage = null) }
-            supabase.updateAccessCodeStudent(id, studentId, studentPassword, maxUses, usedCount)
-                .onSuccess { updated ->
-                    _uiState.update { st ->
-                        st.copy(
-                            isAdminLoading = false,
-                            adminCodes = st.adminCodes.map { if (it.id == updated.id) updated else it },
-                            activeSession = if (st.activeSession?.id == updated.id) updated else st.activeSession,
-                            adminMessage = "تم تحديث بيانات الطالب للكود ${updated.code}",
-                        )
-                    }
-                    addSystemLog("تعديل بيانات الطالب للكود ${updated.code}", LogLevel.SUCCESS)
-                }
-                .onFailure { err ->
-                    _uiState.update {
-                        it.copy(
-                            isAdminLoading = false,
-                            adminError = err.localizedMessage ?: "فشل التعديل",
-                        )
-                    }
-                }
-        }
-    }
-
-    fun resetDeviceForCode(record: AccessCodeRecord) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isAdminLoading = true, adminError = null, adminMessage = null) }
-            supabase.resetDeviceBinding(record.id)
-                .onSuccess {
-                    _uiState.update { st ->
-                        st.copy(
-                            isAdminLoading = false,
-                            adminCodes = st.adminCodes.map {
-                                if (it.id == record.id) it.copy(deviceId = null) else it
-                            },
-                            adminMessage = "تم فك ارتباط الجهاز عن الكود ${record.code}",
-                        )
-                    }
-                    addSystemLog("فك ارتباط الجهاز عن الكود ${record.code}", LogLevel.WARN)
-                }
-                .onFailure { err ->
-                    _uiState.update {
-                        it.copy(
-                            isAdminLoading = false,
-                            adminError = err.localizedMessage ?: "تعذر فك ارتباط الجهاز",
-                        )
-                    }
-                }
-        }
-    }
-
-    fun deleteAccessCode(record: AccessCodeRecord) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isAdminLoading = true, adminError = null, adminMessage = null) }
-            supabase.deleteAccessCode(record.id)
-                .onSuccess {
-                    _uiState.update { st ->
-                        st.copy(
-                            isAdminLoading = false,
-                            adminCodes = st.adminCodes.filterNot { it.id == record.id },
-                            activeSession = if (st.activeSession?.id == record.id) null else st.activeSession,
-                            adminMessage = "تم حذف الكود ${record.code} نهائياً",
-                        )
-                    }
-                    addSystemLog("حذف الكود ${record.code}", LogLevel.WARN)
-                }
-                .onFailure { err ->
-                    _uiState.update {
-                        it.copy(
-                            isAdminLoading = false,
-                            adminError = err.localizedMessage ?: "فشل حذف الكود",
-                        )
-                    }
-                }
-        }
-    }
-
-    fun toggleMaintenanceInstant(enabled: Boolean) {
-        val updatedCfg = _uiState.value.appConfig.copy(maintenanceMode = enabled)
-        saveRemoteAppConfig(updatedCfg, _uiState.value.useProxyRouting)
-    }
-
-    fun saveRemoteAppConfig(config: AppConfig, useProxyRouting: Boolean) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isAdminLoading = true, adminError = null, adminMessage = null) }
-            prefs.setUseProxyRouting(useProxyRouting)
-            supabase.updateAppConfig(config)
-                .onSuccess { saved ->
-                    _uiState.update {
-                        it.copy(
-                            isAdminLoading = false,
-                            appConfig = saved,
-                            useProxyRouting = useProxyRouting,
-                            adminMessage = "تم حفظ ومزامنة إعدادات المنصة بنجاح",
-                        )
-                    }
-                    addSystemLog(
-                        "تم تحديث app_config | الصيانة=${saved.maintenanceMode} | اللون=${saved.themeColor}",
-                        LogLevel.SUCCESS,
-                    )
-                }
-                .onFailure { err ->
-                    _uiState.update {
-                        it.copy(
-                            isAdminLoading = false,
-                            adminError = err.localizedMessage ?: "تعذر حفظ الإعدادات",
-                        )
-                    }
-                    addSystemLog("فشل حفظ app_config: ${err.localizedMessage}", LogLevel.ERROR)
-                }
-        }
-    }
-
-    // =========================================================================
-    // LOGGING HELPERS
-    // =========================================================================
-
     private fun addSolverLog(message: String, level: LogLevel) {
         val entry = LogEntry(
             id = logIdCounter.getAndIncrement(),
@@ -620,20 +391,7 @@ class QureoViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { st ->
             st.copy(
                 solverLogs = (st.solverLogs + entry).takeLast(120),
-                systemLogs = (st.systemLogs + entry).takeLast(150),
             )
-        }
-    }
-
-    private fun addSystemLog(message: String, level: LogLevel) {
-        val entry = LogEntry(
-            id = logIdCounter.getAndIncrement(),
-            timestamp = timeFormat.format(Date()),
-            message = message,
-            level = level,
-        )
-        _uiState.update { st ->
-            st.copy(systemLogs = (st.systemLogs + entry).takeLast(150))
         }
     }
 

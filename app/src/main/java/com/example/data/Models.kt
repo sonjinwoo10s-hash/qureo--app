@@ -1,10 +1,5 @@
 package com.example.data
 
-enum class AppScreen {
-    USER,
-    ADMIN,
-}
-
 enum class CourseTarget(val labelAr: String, val code: String) {
     ALL("الكل (شامل)", "ALL"),
     JAVASCRIPT("JavaScript", "JS"),
