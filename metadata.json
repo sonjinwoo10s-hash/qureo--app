@@ -1,0 +1,8 @@
+{
+  "name": "QUREO EG",
+  "description": "منصة QUREO EG العربية لحل مسارات JavaScript و Python و Financial Literacy بتصميم ثلاثي الأبعاد داكن ومتصل بـ Supabase",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
