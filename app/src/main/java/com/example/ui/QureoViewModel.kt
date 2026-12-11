@@ -185,9 +185,63 @@ class QureoViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun logoutSession() {
+        val session = _uiState.value.activeSession
+
+        if (session == null) {
+            viewModelScope.launch {
+                prefs.clearAccessCode()
+                _uiState.update {
+                    it.copy(
+                        activeSession = null,
+                        codeInput = "",
+                        activationError = null,
+                        solverProgress = SolverProgress(),
+                        solverLogs = emptyList(),
+                    )
+                }
+            }
+            return
+        }
+
         stopSolver()
+
         viewModelScope.launch {
+            _uiState.update {
+                it.copy(activationError = null)
+            }
+
+            val deviceId = session.deviceId
+                ?.takeIf { it.isNotBlank() }
+                ?: _uiState.value.deviceId.takeIf { it.isNotBlank() }
+                ?: prefs.getOrCreateDeviceId()
+
+            val result = supabase.consumeAccessCode(
+                code = session.code,
+                deviceId = deviceId
+            )
+
+            val consumed = result.getOrElse { error ->
+                _uiState.update {
+                    it.copy(
+                        activationError = error.localizedMessage
+                            ?: "تعذر تسجيل الخروج. تحقق من الإنترنت وحاول مجددًا."
+                    )
+                }
+                return@launch
+            }
+
+            if (!consumed) {
+                _uiState.update {
+                    it.copy(
+                        activationError =
+                            "لم يتم تأكيد استهلاك الكود. الجلسة ما زالت محفوظة؛ حاول مجددًا."
+                    )
+                }
+                return@launch
+            }
+
             prefs.clearAccessCode()
+
             _uiState.update {
                 it.copy(
                     activeSession = null,
@@ -266,16 +320,11 @@ class QureoViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         solverJob = viewModelScope.launch(Dispatchers.IO) {
-            // Re-validate & increment usage count in Supabase
-            val incRes = supabase.incrementUsedCount(session)
-            val updatedSession = incRes.getOrElse { err ->
-                addSolverLog(err.localizedMessage ?: "تعذر بدء الجلسة", LogLevel.ERROR)
-                stopSolverInternal(completed = false, finalStep = "فشل التحقق من رصيد الكود")
-                return@launch
-            }
-            _uiState.update { it.copy(activeSession = updatedSession) }
+            // لا يتم خصم أي استخدام عند بدء الحل.
+            val updatedSession = session
+
             addSolverLog(
-                "تم خصم استخدام واحد (${updatedSession.usedCount}/${updatedSession.maxUses}) — بدء التشغيل...",
+                "تم التحقق من الجلسة — بدء التشغيل دون خصم استخدام",
                 LogLevel.INFO,
             )
 

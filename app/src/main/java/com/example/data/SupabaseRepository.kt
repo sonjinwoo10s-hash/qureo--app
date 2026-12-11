@@ -113,6 +113,13 @@ class SupabaseRepository {
                     parseAccessCode(arr.getJSONObject(0))
                 }
 
+                // Reject inactive or consumed codes
+                if (!record.isActive) {
+                    return@withContext CodeVerificationResult.Failure(
+                        "هذا الكود تم استهلاكه أو تعطيله نهائيًا"
+                    )
+                }
+
                 // Device binding check
                 if (!record.deviceId.isNullOrBlank() && record.deviceId != deviceId) {
                     return@withContext CodeVerificationResult.Failure(
@@ -139,7 +146,7 @@ class SupabaseRepository {
                         val body = resp.body?.string().orEmpty()
                         if (!resp.isSuccessful) {
                             return@withContext CodeVerificationResult.Failure(
-                                "فشل ربط الكود بهذا الجهاز (HTTP ${resp.code})"
+                                "فشل ربط الكود (HTTP ${resp.code}): ${body.take(500)}"
                             )
                         }
                         val arr = JSONArray(body.ifBlank { "[]" })
@@ -157,6 +164,38 @@ class SupabaseRepository {
                 CodeVerificationResult.Failure("خطأ في الاتصال: ${e.localizedMessage ?: "تحقق من الإنترنت"}")
             }
         }
+
+    suspend fun consumeAccessCode(
+        code: String,
+        deviceId: String
+    ): Result<Boolean> = withContext(Dispatchers.IO) {
+        try {
+            val body = JSONObject().apply {
+                put("p_code", code.trim())
+                put("p_device_id", deviceId)
+            }
+
+            val request = baseRequestBuilder("rpc/consume_access_code")
+                .post(body.toString().toRequestBody(JSON_MEDIA))
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                val responseBody = response.body?.string().orEmpty()
+
+                if (!response.isSuccessful) {
+                    return@withContext Result.failure(
+                        IllegalStateException(
+                            "فشل استهلاك الكود (HTTP ${response.code}): ${responseBody.take(300)}"
+                        )
+                    )
+                }
+
+                Result.success(responseBody.trim().equals("true", ignoreCase = true))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
 
     suspend fun refreshCodeRecord(code: String): Result<AccessCodeRecord?> = withContext(Dispatchers.IO) {
         try {
@@ -353,6 +392,7 @@ class SupabaseRepository {
             usedCount = obj.optInt("used_count", 0),
             deviceId = if (obj.isNull("device_id")) null else obj.optString("device_id").takeIf { it.isNotBlank() },
             createdAt = if (obj.isNull("created_at")) null else obj.optString("created_at"),
+            isActive = obj.optBoolean("is_active", true),
         )
     }
 

@@ -38,9 +38,13 @@ data class AccessCodeRecord(
     val usedCount: Int,
     val deviceId: String? = null,
     val createdAt: String? = null,
+    val isActive: Boolean = true,
 ) {
-    val remainingUses: Int get() = (maxUses - usedCount).coerceAtLeast(0)
-    val isExhausted: Boolean get() = usedCount >= maxUses
+    val remainingUses: Int
+        get() = (maxUses - usedCount).coerceAtLeast(0)
+
+    val isExhausted: Boolean
+        get() = usedCount >= maxUses || !isActive
 }
 
 data class SolverProgress(
